@@ -180,3 +180,12 @@ th{color:var(--muted);font-size:.79rem}
   .day-heading .date-control .icon{min-width:26px;padding:3px}
   .availability{padding-inline:11px}
 }
+
+.shooting-sets{min-width:0;margin:14px 0 0;padding:10px;border:1px solid var(--line);border-radius:8px}
+.shooting-sets legend{font-weight:650;padding:0 5px}
+.shooting-set{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:8px;margin-bottom:8px}
+.shooting-set label{display:grid;gap:4px;min-width:0;color:var(--muted);font-weight:600}
+.shooting-set input{width:100%}
+.session-shooting{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin-top:8px}
+.session-shooting summary{cursor:pointer;padding:6px;color:var(--muted)}
+.session-shooting ol{margin:4px 0;padding-left:26px;color:var(--muted)}

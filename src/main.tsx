@@ -2,9 +2,10 @@ import {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Activity, BriefcaseBusiness, CalendarDays, CodeXml, Dumbbell, ListTodo, Moon, Plus, Settings2, Snowflake, Sun, Upload, Download, RotateCcw, X} from 'lucide-react';
 import {dateKey, id, minutes, number, parse, schedule, seed, shift, templates, type Data, type Row, type Table} from './data';
-import {fields,names,settingsFields} from './fields';
+import {fields,names,settingsFields,shotFields} from './fields';
 import {DayPlan,Calendar,type Route,type Controls} from './planning';
 import {Fitness,Internships,RL} from './trackers';
+import {recordSets,shootingSets} from './shooting';
 import {Editor,type Edit} from './ui';
 import './styles.css';
 
@@ -88,15 +89,19 @@ function App() {
     if(table==='applications')Object.assign(initial,{date:'',status:'Interested'});
     if(table==='milestones')initial.end=shift(initial.date,6);
     if(scheduled&&['work','basketball'].includes(table))initial.duration=String(minutes(scheduled)||'');
-    setEditing({title:(row?'Edit ':'Add ')+names[table],row:row||initial,fields:fields[table],save:input=>{
+    setEditing({title:(row?'Edit ':'Add ')+names[table],row:row||initial,fields:fields[table],shooting:table==='basketball',save:input=>{
       const next=Object.fromEntries(Object.entries(input).map(([key,value])=>[key,value.trim()]));
       if(fields[table].some(field=>field.required&&!next[field.key]))throw Error('Complete all required fields.');
       if(table==='events'&&next.finish&&next.finish<=next.time)throw Error('End time must be after start time.');
       if(table==='milestones'&&next.end<next.date)throw Error('End date must be on or after the start date.');
-      if(table==='basketball'&&number(next.makes)>number(next.attempts))throw Error('Shots made cannot exceed attempts.');
       if(table==='applications'&&!next.applied&&statusesAfterSubmit.includes(next.status))next.applied=dateKey();
       if(table==='applications'&&next.url&&!/^https?:\/\//i.test(next.url))throw Error('Use an http or https job URL.');
       patch(table,next);
+    }});
+  }
+  function addShootingSet(session:Row) {
+    setEditing({title:'Add shooting set',row:{},fields:shotFields,save:({makes,attempts})=>{
+      patch('basketball',recordSets(session,[...shootingSets(session),{makes,attempts}]));
     }});
   }
   function apply(value:string,name:string) {
@@ -164,7 +169,7 @@ function App() {
       {route==='calendar'&&<Calendar {...planning}/>}
       {route==='rl'&&<RL {...controls} tab={rlTab} setTab={setRlTab}/>}
       {route==='internships'&&<Internships {...controls}/>}
-      {route==='fitness'&&<Fitness {...controls} tab={fitnessTab} setTab={setFitnessTab} settings={editSettings} planningDate={date}/>}
+      {route==='fitness'&&<Fitness {...controls} addShootingSet={addShootingSet} tab={fitnessTab} setTab={setFitnessTab} settings={editSettings} planningDate={date}/>}
     </main></div>
     {editing&&<div className="overlay"><Editor edit={editing} close={()=>setEditing(undefined)}/></div>}
     {settings&&<div className="overlay"><dialog ref={settingsDialog} aria-modal="true" aria-label="Settings and data" className="dialog settings" onKeyDown={e=>{if(e.key==='Escape')setSettings(false);}}><header><h2>Settings & data</h2><button className="icon" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={20}/></button></header><div className="settings-list">
