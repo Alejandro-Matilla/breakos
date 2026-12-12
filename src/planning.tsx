@@ -1,21 +1,32 @@
 import {useState} from 'react';
-import {ArrowDownRight, ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Clock3, CodeXml, BriefcaseBusiness, Dribbble, Footprints, Dumbbell, Snowflake, ListFilter, Pencil, Trash2, NotebookPen} from 'lucide-react';
-import {categories, day, dateKey, fmt, metrics, monday, number, shift, templates, type Category, type Data, type Row, type Table} from './data';
-import {accent, Add, CheckButton, Empty, Panel, Progress, Tag} from './ui';
+import {ArrowRight, ChevronLeft, ChevronRight, ListFilter, Pencil, Trash2} from 'lucide-react';
+import {categories, day, dateKey, fmt, monday, shift, templates, type Category, type Data, type Row, type Table} from './data';
+import {accent, Add, CheckButton, Empty, Panel, Tag} from './ui';
 
-export const goals = [
-  {key:'rl',label:'RL development',icon:CodeXml,unit:'h',route:'rl'},
-  {key:'internship',label:'Internship applications',icon:BriefcaseBusiness,unit:'',route:'internships'},
-  {key:'basketball',label:'Basketball',icon:Dribbble,unit:'',route:'fitness'},
-  {key:'running',label:'Running',icon:Footprints,unit:'',route:'fitness'},
-  {key:'strength',label:'Strength training',icon:Dumbbell,unit:'',route:'fitness'},
-] as const;
-export type Route='dashboard'|'calendar'|'rl'|'internships'|'fitness'|'analytics';
+export type Route='day'|'calendar'|'rl'|'internships'|'fitness';
 export type Controls={data:Data; edit:(table:Table,row?:Row,defaults?:Row)=>void; remove:(table:Table,row:Row)=>void; patch:(table:Table,row:Row)=>void};
 type Planning=Controls & {date:string;setDate:(date:string)=>void;go:(route:Route,tab?:string)=>void;apply:(date:string,name:string)=>void};
 export const sortedEvents=(rows:Row[])=>[...rows].sort((a,b)=>a.time.localeCompare(b.time));
 const logTables:Partial<Record<Category,Table>>={rl:'work',running:'runs',basketball:'basketball',strength:'strength'};
-const round=(value:number)=>Number(value.toFixed(1));
+const routineTitles=new Set(['Wake up & breakfast','Lunch','Free time / family','Free time','Dinner','Relaxation & recovery']);
+const availability = [
+  {label:'Normal',detail:'Follow the regular schedule.'},
+  {label:'Busy AM',detail:'Move RL and applications to the afternoon and training to the evening.'},
+  {label:'Busy PM',detail:'Move training, RL, and applications to the morning.'},
+  {label:'Short day',detail:'Keep a short RL block, a short applications block, and optional movement.'},
+  {label:'Rest',detail:'Keep the day open for rest and personal time.'},
+];
+
+function Availability({date,applied,apply}:{date:string;applied:string;apply:Planning['apply']}) {
+  const active=Math.max(0,templates.indexOf(applied));
+  const [position,setPosition]=useState(active);
+  return <div className="availability">
+    <div className="availability-title"><label htmlFor="availability">Availability</label><span className="muted">{availability[active].label} plan</span></div>
+    <input id="availability" type="range" min={0} max={availability.length-1} step={1} value={position} aria-valuetext={availability[position].label} onChange={e=>setPosition(Number(e.target.value))}/>
+    <div className="availability-labels">{availability.map(({label},i)=><button key={label} type="button" aria-pressed={position===i} onClick={()=>setPosition(i)}>{label}</button>)}</div>
+    {position!==active&&<div className="availability-preview"><p>{availability[position].detail}</p><button className="button" onClick={()=>apply(date,templates[position])}>Apply plan</button></div>}
+  </div>;
+}
 
 function DayControls({date,setDate,apply}:Pick<Planning,'date'|'setDate'|'apply'>) {
   return <div className="day-controls">
@@ -28,57 +39,54 @@ function Agenda({rows,edit,remove,patch,go,data}:{rows:Row[];go:Planning['go']} 
   return <div className="agenda">{sortedEvents(rows).map(row=>{
     const table=logTables[row.category as Category];
     const linked=table&&data[table].find(item=>item.eventId===row.id);
+    function openActivity() {
+      if(row.category==='internship'){go('internships');return;}
+      if(table){
+        go(row.category==='rl'?'rl':'fitness',row.category==='rl'?'Work log':row.category);
+        edit(table,linked,{eventId:row.id,date:row.date,title:row.title,distance:row.distance||'',session:row.title});
+        return;
+      }
+      edit('events',row);
+    }
     return <div className={'agenda-row '+(row.done==='yes'?'finished':'')} key={row.id}>
       <CheckButton checked={row.done==='yes'} label={'Complete '+row.title} onClick={()=>patch('events',{...row,done:row.done==='yes'?'no':'yes'})}/>
-      <div className="time"><strong>{row.time}</strong>{row.finish&&<span>{row.finish}</span>}</div>
-      <div className="activity"><strong>{row.title}</strong><Tag category={row.category}/>{row.notes&&<span className="muted activity-note">{row.notes}</span>}</div>
-      <div className="actions">
-        {table&&<button className="icon" aria-label={'Log '+row.title} title="Log actual activity" onClick={()=>edit(table,linked,{eventId:row.id,date:row.date,title:row.title,distance:row.distance||'',session:row.title})}><NotebookPen size={15}/></button>}
-        {row.category==='internship'&&row.done==='yes'&&<button className="icon" title="Open applications" aria-label="Open applications" onClick={()=>go('internships')}><ArrowRight size={15}/></button>}
-        <button className="icon" aria-label={'Edit '+row.title} title="Edit or reschedule" onClick={()=>edit('events',row)}><Pencil size={15}/></button>
-        <button className="icon danger" aria-label={'Delete '+row.title} title="Delete activity" onClick={()=>remove('events',row)}><Trash2 size={15}/></button>
-      </div>
+      <button className="activity-link" onClick={openActivity} aria-label={(row.category==='internship'?'Open ':table?'Log ':'Edit ')+row.title}>
+        <span className="time"><strong>{row.time}</strong>{row.finish&&<span>{row.finish}</span>}</span>
+        <span className="activity"><strong>{row.title}</strong><Tag category={row.category}/></span>
+        <ArrowRight size={15} aria-hidden="true"/>
+      </button>
+      <details className="agenda-menu"><summary aria-label={'Options for '+row.title}>⋯</summary><div className="agenda-menu-items">
+        {row.notes&&<p>{row.notes}</p>}
+        <button className="text-button" onClick={()=>edit('events',row)}><Pencil size={14}/> Edit activity</button>
+        <button className="text-button danger" onClick={()=>remove('events',row)}><Trash2 size={14}/> Delete</button>
+      </div></details>
     </div>;
   })}</div>;
 }
 
-export function Dashboard(props:Planning) {
-  const {data,date,setDate,edit,go}=props;
+export function DayPlan(props:Planning) {
+  const {data,date,setDate,edit}=props;
+  const [showRoutine,setShowRoutine]=useState(false);
   const today=dateKey();
   const rows=sortedEvents(data.events.filter(row=>row.date===date));
-  const done=rows.filter(row=>row.done==='yes').length;
-  const next=rows.find(row=>row.done!=='yes');
+  const focus=rows.filter(row=>row.template!=='yes'||!routineTitles.has(row.title));
+  const done=focus.filter(row=>row.done==='yes').length;
   const upcoming=data.events.filter(row=>row.date>date&&row.done!=='yes').map(row=>row.date).sort()[0];
-  const week=monday(date);
-  const totals=metrics(data,week);
-  const inBreak=today>=data.settings.start&&today<=data.settings.end;
-  const planningWeek=Math.max(1,Math.round((day(week).getTime()-day(monday(day(data.settings.start).getDay()===0?shift(data.settings.start,1):data.settings.start)).getTime())/604800000)+1);
-  return <>
-    <section className="hero">
-      <div className="hero-copy"><div className="hero-date"><CalendarDays size={15}/>{fmt(today,{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</div><h1>Your break, planned.</h1><p>{inBreak?'See what’s on today and log your progress as you go.':today<data.settings.start?'Your Christmas break plan is ready to review.':'Review your break or extend the plan in settings.'}</p><div className="hero-range"><Snowflake size={14}/>{fmt(data.settings.start)} – {fmt(data.settings.end,{month:'short',day:'numeric',year:'numeric'})}</div></div>
-      <div className="hero-art" aria-hidden="true"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/><Snowflake className="hero-flake" size={162} strokeWidth={0.7}/><i/><b/></div>
-    </section>
-    <div className="section-title"><div><h2>Weekly goals</h2><p>{fmt(week)} – {fmt(shift(week,6))} <span>·</span> Week {planningWeek}</p></div><button className="text-button" onClick={()=>go('analytics')}>View analytics <ArrowRight size={15}/></button></div>
-    <div className="goal-grid">{goals.map(({key,label,icon:Icon,unit,route})=>{
-      const color=categories[key].color;
-      const target=number(data.settings[key]);
-      return <button key={key} className="goal-card" style={accent(color)} onClick={()=>go(route,key)}><span className="goal-icon"><Icon size={19}/></span><ArrowDownRight size={16} className="goal-arrow"/><span className="goal-name">{label}</span><div className="goal-value">{round(totals[key])}{unit&&<small> {unit}</small>} <span>/ {target}{key==='internship'&&number(data.settings.applicationMax)>target?'–'+data.settings.applicationMax:''}{unit?' '+unit:''}</span></div><Progress value={totals[key]/(target||1)*100} color={color}/></button>;
-    })}</div>
-    <div className="dashboard-grid">
-      <Panel title={date===today?'Today’s schedule':'Daily schedule'} action={<Add onClick={()=>edit('events',undefined,{date})}>Add activity</Add>}>
-        <DayControls {...props}/><div className="agenda-date">{fmt(date,{weekday:'long',month:'long',day:'numeric'})}{date!==today&&<button className="text-button" onClick={()=>setDate(today)}>Go to today</button>}</div>
-        <Agenda {...props} rows={rows}/>{!rows.length&&upcoming&&<button className="text-button" onClick={()=>setDate(upcoming)}>View next planned day · {fmt(upcoming)} <ArrowRight size={15}/></button>}
-      </Panel>
-      <div className="stack">
-        <Panel title="Daily progress" action={<span className="muted">{done}/{rows.length} complete</span>}>
-          <div className="daily-value">{rows.length?Math.round(done/rows.length*100):0}<span>%</span></div><Progress value={rows.length?done/rows.length*100:0}/><p className="muted next-label"><Clock3 size={15}/> Next on your plan</p><strong>{next?.title || (rows.length?'All activities complete':'No activities scheduled')}</strong>{next&&<div className="muted next-time">{next.time} {next.finish&&'– '+next.finish}</div>}
-        </Panel>
-        <Panel title="Week at a glance">
-          <div className="summary-list">{goals.map(({key,label,icon:Icon,unit})=><div key={key} style={accent(categories[key].color)}><Icon size={16}/><span>{label}</span><strong>{round(totals[key])}{unit?' '+unit:''}</strong></div>)}<div style={accent(categories.running.color)}><Footprints size={16}/><span>Running distance</span><strong>{round(totals.distance)} km</strong></div></div>
-        </Panel>
-      </div>
-    </div>
-  </>;
+  const mode=data.settings['availability:'+date]||templates[0];
+  return <div className="day-plan">
+    <header className="day-heading">
+      <div><h1>{date===today?'Today':fmt(date,{weekday:'long'})}</h1><p>{fmt(date,{month:'long',day:'numeric',year:'numeric'})}</p></div>
+      <div className="date-control"><button className="icon" aria-label="Previous day" onClick={()=>setDate(shift(date,-1))}><ChevronLeft size={18}/></button><input aria-label="Planning date" type="date" value={date} onChange={e=>e.target.value&&setDate(e.target.value)}/><button className="icon" aria-label="Next day" onClick={()=>setDate(shift(date,1))}><ChevronRight size={18}/></button></div>
+    </header>
+    {date!==today&&<button className="text-button back-today" onClick={()=>setDate(today)}>Back to today</button>}
+    <Availability key={date+mode} date={date} applied={mode} apply={props.apply}/>
+    <Panel title="Schedule" action={<Add onClick={()=>edit('events',undefined,{date})}>Add</Add>}>
+      {focus.length>0&&<p className="muted day-progress">{done} of {focus.length} complete</p>}
+      {!showRoutine&&rows.length>0&&!focus.length?<Empty>Only routine blocks on this day.</Empty>:<Agenda {...props} rows={showRoutine?rows:focus}/>}
+      {rows.length>focus.length&&<button className="text-button routine-toggle" onClick={()=>setShowRoutine(value=>!value)}>{showRoutine?'Hide routine blocks':'Show routine blocks'}</button>}
+      {!rows.length&&upcoming&&<button className="text-button" onClick={()=>setDate(upcoming)}>Next planned day · {fmt(upcoming)} <ArrowRight size={15}/></button>}
+    </Panel>
+  </div>;
 }
 
 export function Calendar(props:Planning) {

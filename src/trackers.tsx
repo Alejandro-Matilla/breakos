@@ -1,6 +1,6 @@
 import {useState, type ReactNode} from 'react';
 import {ArrowUpRight, Search, CalendarClock} from 'lucide-react';
-import {dateKey, fmt, metrics, monday, number, pace, priorities, shift, statuses, sum, type Data, type Row, type Table} from './data';
+import {dateKey, fmt, metrics, monday, number, pace, priorities, statuses, sum, type Data, type Row, type Table} from './data';
 import {Actions, Add, Chart, CheckButton, Empty, Panel, Progress} from './ui';
 import {type Controls, sortedEvents} from './planning';
 
@@ -23,10 +23,8 @@ function Ledger({title,table,rows,describe,controls,empty,add,extra}:{title:stri
     })}</div>:<Empty>{empty}</Empty>}
   </Panel>;
 }
-export function RL(props:Controls) {
-  const {data,edit,remove,patch}=props;
-  const [tab,setTab]=useState('Roadmap');
-  const weeks=weekStats(data);
+export function RL(props:Controls & {tab:string;setTab:(tab:string)=>void}) {
+  const {data,edit,remove,patch,tab,setTab}=props;
   return <>
     <div className="page-intro"><div><h1>RL Development</h1><p>NVIDIA Isaac Lab / Isaac Sim robotics project</p></div><Add onClick={()=>edit('work')}>Log work</Add></div>
     <div className="segments page-tabs">{['Roadmap','Work log','Experiments'].map(value=><button key={value} className={tab===value?'selected':''} onClick={()=>setTab(value)}>{value}</button>)}</div>
@@ -37,7 +35,7 @@ export function RL(props:Controls) {
         {tasks.map(row=><div className="task" key={row.id}><CheckButton checked={row.status==='Done'} label={'Complete '+row.title} onClick={()=>patch('tasks',{...row,status:row.status==='Done'?'To do':'Done'})}/><div><strong>{row.title}</strong><div className="muted">{row.priority} priority · {row.status}</div>{row.subtasks&&<div className="subtasks">{row.subtasks.split('\n').map((value,i)=>value&&<label key={i}><input type="checkbox" checked={value.startsWith('[x] ')} onChange={()=>patch('tasks',{...row,subtasks:row.subtasks.split('\n').map((item,index)=>index===i?value.startsWith('[x] ')?value.slice(4):'[x] '+value:item).join('\n')})}/>{value.replace(/^\[x\] /,'')}</label>)}</div>}{row.notes&&<div className="record-notes">{row.notes}</div>}</div><Actions edit={()=>edit('tasks',row)} remove={()=>remove('tasks',row)}/></div>)}
         <Add onClick={()=>edit('tasks',undefined,{milestone:m.id})}>Add task</Add></article>;
       })}</div>{!data.milestones.length&&<Empty>Add a milestone to begin planning.</Empty>}
-    </Panel><div className="chart-grid spaced"><Chart title="RL hours per week" points={weeks.map(row=>({label:row.label,value:row.rl}))} unit=" h"/><Chart title="Milestone completion" points={data.milestones.map((row,i)=>({label:'M'+(i+1),value:complete(data,row.id)}))} unit="%"/></div></>}
+    </Panel></>}
     {tab==='Work log'&&<Ledger title="Work log" table="work" rows={descending(data.work)} describe={row=>({title:row.title,detail:details(fmt(row.date),row.duration+' min'),notes:row.notes})} controls={props} empty="Log a session to start recording hours and technical observations."/>}
     {tab==='Experiments'&&<Ledger title="Experiments" table="experiments" rows={descending(data.experiments)} describe={row=>({title:row.title,detail:details(fmt(row.date),row.algorithm,row.duration&&row.duration+' min',row.iterations&&row.iterations+' iterations',row.reward&&'Reward '+row.reward),notes:details(row.parameters,row.notes)})} controls={props} add="Add experiment" empty="Record a training run to compare results."/>}
   </>;
@@ -54,49 +52,16 @@ export function Internships(props:Controls) {
     if(sort==='status')return statuses.indexOf(a.status)-statuses.indexOf(b.status);
     return (a[sort]||'\uffff').localeCompare(b[sort]||'\uffff');
   });
-  const weekly=metrics(data,monday(today)).internship;
-  const total=data.applications.filter(row=>row.applied).length;
   const upcoming=data.applications.filter(row=>!row.applied&&!['Rejected','Offer'].includes(row.status)&&row.deadline&&row.deadline>=today).sort((a,b)=>a.deadline.localeCompare(b.deadline)).slice(0,5);
   const follow=data.applications.filter(row=>row.follow&&!['Rejected','Offer'].includes(row.status)).sort((a,b)=>a.follow.localeCompare(b.follow)).slice(0,5);
   return <>
     <div className="page-intro"><div><h1>Internships</h1><p>Summer 2027 opportunities in robotics and mechanical engineering.</p></div><Add onClick={()=>edit('applications')}>Add application</Add></div>
-    <div className="chart-grid three reminders">
-      <Panel title="Applications submitted"><div className="daily-value">{weekly}<span> this week</span></div><Progress value={weekly/(number(data.settings.internship)||1)*100}/><p className="muted">Target {data.settings.internship}–{data.settings.applicationMax} per week · {total} total</p></Panel>
+    <div className="chart-grid reminders">
       {[{title:'Upcoming deadlines',rows:upcoming,key:'deadline'},{title:'Follow-up reminders',rows:follow,key:'follow'}].map(group=><Panel key={group.key} title={group.title} action={<CalendarClock size={17}/>}>{group.rows.length?group.rows.map(row=><button key={row.id} className="reminder" onClick={()=>edit('applications',row)}><span>{row.company}</span><strong>{fmt(row[group.key])}{row[group.key]<today?' · overdue':''}</strong></button>):<Empty>No upcoming items.</Empty>}</Panel>)}
     </div>
     <Panel title="Application pipeline"><div className="calendar-toolbar tools"><label className="filter"><Search size={17}/><input aria-label="Search applications" placeholder="Search applications" value={query} onChange={e=>setQuery(e.target.value)}/></label><select aria-label="Filter by status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{statuses.map(value=><option key={value}>{value}</option>)}</select><select aria-label="Sort applications" value={sort} onChange={e=>setSort(e.target.value)}>{['deadline','company','priority','status'].map(value=><option key={value} value={value}>Sort by {value}</option>)}</select></div>
       {list.length?<div className="table-wrap"><table><thead><tr>{['Company / position','Status','Priority','Deadline','Applied','Follow-up','Actions'].map(value=><th key={value}>{value}</th>)}</tr></thead><tbody>{list.map(row=><tr key={row.id}><td><strong>{row.company}</strong><div>{row.title} {safeUrl(row.url)&&<a href={row.url} target="_blank" rel="noreferrer" aria-label="Open job posting"><ArrowUpRight size={14}/></a>}</div><div className="muted">{row.location}</div>{row.notes&&<div className="record-notes">{row.notes}</div>}</td><td><span className="pill">{row.status}</span></td><td>{row.priority}</td>{['deadline','applied','follow'].map(key=><td key={key}>{row[key]?fmt(row[key]):'—'}</td>)}<td><Actions edit={()=>edit('applications',row)} remove={()=>remove('applications',row)}/></td></tr>)}</tbody></table></div>:<Empty>{data.applications.length?'No applications match your filters.':'Add an opportunity to start building your pipeline.'}</Empty>}
     </Panel>
-  </>;
-}
-
-function weekStats(data:Data) {
-  const dates=[data.settings.start,data.settings.end,dateKey(),...data.events.map(r=>r.date),...(['work','runs','basketball','strength'] as const).flatMap(table=>data[table].map(r=>r.date)),...data.applications.map(r=>r.applied)].filter(Boolean).sort();
-  const first=monday(dates[0]);
-  const last=monday(dates[dates.length-1]);
-  const rows=[];
-  const firstVisible=first<shift(last,-7*51)?shift(last,-7*51):first;
-  for(let week=firstVisible;week<=last;week=shift(week,7)) rows.push({label:fmt(week),...metrics(data,week)});
-  return rows;
-}
-export function Analytics({data}:{data:Data}) {
-  let hours=0;
-  const weeks=weekStats(data);
-  const series=(key:'rl'|'distance'|'internship'|'basketball'|'strength')=>weeks.map(row=>({label:row.label,value:row[key]}));
-  return <>
-    <div className="page-intro"><div><h1>Analytics</h1><p>Weekly activity and recorded performance trends.</p></div></div>
-    <div className="chart-grid">
-      <Chart title="RL hours per week" points={series('rl')} unit=" h"/>
-      <Chart title="Cumulative RL hours" points={weeks.map(row=>({label:row.label,value:hours+=row.rl}))} unit=" h" line/>
-      <Chart title="RL milestone completion" points={data.milestones.map(row=>({label:fmt(row.date),value:complete(data,row.id)}))} unit="%"/>
-      <Chart title="Applications submitted" points={series('internship')} color="#68bded"/>
-      <Chart title="Running distance per week" points={series('distance')} color="#57d7ae" unit=" km"/>
-      <Chart title="Running pace" points={byDate(data.runs.filter(row=>number(row.distance)>0),row=>Number((number(row.duration)/number(row.distance)).toFixed(2)))} color="#57d7ae" unit=" min/km" line/>
-      <Chart title="Basketball sessions per week" points={series('basketball')} color="#f5a56d"/>
-      <Chart title="Shooting percentage" points={byDate(data.basketball.filter(r=>number(r.attempts)>0),shot)} color="#f5a56d" unit="%" line/>
-      <Chart title="Strength sessions per week" points={series('strength')} color="#f28cb4"/>
-      <Chart title="Body weight trend" points={byDate(data.weight,row=>number(row.weight))} unit=" kg" line/>
-    </div>
   </>;
 }
 
@@ -111,7 +76,7 @@ export function Fitness(props:Controls & {tab:string;setTab:(tab:string)=>void;s
     <div className="page-intro"><div><h1>Fitness</h1><p>Training plans, session logs, and progress.</p></div><button className="button secondary" onClick={settings}>Edit targets</button></div>
     <div className="segments page-tabs">{fitnessTabs.map(([value,label])=><button key={value} className={tab===value?'selected':''} onClick={()=>setTab(value)}>{label}</button>)}</div>
     {tab==='running'&&<>
-      <div className="chart-grid reminders"><Panel title="Comfortable run goal"><div className="daily-value">{longest}<span> / {data.settings.distance} km</span></div><Progress value={longest/(number(data.settings.distance)||1)*100} color="#57d7ae"/><p className="muted">{weekly.running} runs · {Number(weekly.distance.toFixed(2))} km in the week of {fmt(monday(planningDate))}</p><p className="muted">Starting baseline 5 km · Easy pace 5:30–6:00 min/km</p></Panel><Chart title="Run distance progression" points={byDate(data.runs,row=>number(row.distance))} unit=" km" color="#57d7ae" line/></div>
+      <div className="chart-grid reminders"><Panel title="Comfortable run goal"><div className="daily-value">{longest}<span> / {data.settings.distance} km</span></div><Progress value={longest/(number(data.settings.distance)||1)*100} color="#57d7ae"/><p className="muted">{weekly.running} runs · {Number(weekly.distance.toFixed(2))} km in the week of {fmt(monday(planningDate))}</p><p className="muted">Starting baseline 5 km · Easy pace 5:30–6:00 min/km</p></Panel><Chart title="Running pace" points={byDate(data.runs.filter(row=>number(row.distance)>0),row=>Number((number(row.duration)/number(row.distance)).toFixed(2)))} color="#57d7ae" unit=" min/km" line/></div>
       <Ledger title="Running history" table="runs" rows={descending(data.runs)} describe={row=>({title:row.distance+' km',detail:details(fmt(row.date),row.duration+' min',pace(row)+' min/km'),notes:row.notes})} controls={props} add="Log run" empty="Your logged runs and pace will appear here."/>
     </>}
     {tab==='basketball'&&<>

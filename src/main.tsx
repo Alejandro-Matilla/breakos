@@ -1,24 +1,23 @@
 import {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity, BarChart3, BriefcaseBusiness, CalendarDays, CodeXml, Dumbbell, LayoutDashboard, Moon, Plus, Settings2, Snowflake, Sun, Upload, Download, RotateCcw, X} from 'lucide-react';
+import {Activity, BriefcaseBusiness, CalendarDays, CodeXml, Dumbbell, ListTodo, Moon, Plus, Settings2, Snowflake, Sun, Upload, Download, RotateCcw, X} from 'lucide-react';
 import {dateKey, id, minutes, number, parse, schedule, seed, shift, templates, type Data, type Row, type Table} from './data';
 import {fields,names,settingsFields} from './fields';
-import {Dashboard,Calendar,type Route,type Controls} from './planning';
-import {Analytics,Fitness,Internships,RL} from './trackers';
+import {DayPlan,Calendar,type Route,type Controls} from './planning';
+import {Fitness,Internships,RL} from './trackers';
 import {Editor,type Edit} from './ui';
 import './styles.css';
 
 const storageKey='breakos-v1';
 const nav=[
-  {route:'dashboard',label:'Dashboard',icon:LayoutDashboard},
+  {route:'day',label:'Day',icon:ListTodo},
   {route:'calendar',label:'Calendar',icon:CalendarDays},
-  {route:'rl',label:'RL Development',icon:CodeXml},
+  {route:'rl',label:'RL',icon:CodeXml},
   {route:'internships',label:'Internships',icon:BriefcaseBusiness},
   {route:'fitness',label:'Fitness',icon:Dumbbell},
-  {route:'analytics',label:'Analytics',icon:BarChart3},
 ] as const;
 function routeFromHash():Route {
-  return nav.find(item=>item.route===location.hash.slice(1))?.route || 'dashboard';
+  return nav.find(item=>item.route===location.hash.slice(1))?.route || 'day';
 }
 function load() {
   try {
@@ -32,6 +31,7 @@ function App() {
   const [initial]=useState(load);
   const [data,setData]=useState(initial.data);
   const [route,setRoute]=useState(routeFromHash);
+  const [rlTab,setRlTab]=useState('Work log');
   const [fitnessTab,setFitnessTab]=useState('running');
   const [date,setDate]=useState(dateKey);
   const [editing,setEditing]=useState<Edit>();
@@ -56,6 +56,7 @@ function App() {
   },[]);
   function go(next:Route,tab?:string) {
     if(next==='fitness'&&tab)setFitnessTab(tab);
+    if(next==='rl'&&tab)setRlTab(tab);
     if(next!==route)window.scrollTo(0,0);
     location.hash=next;
     setRoute(next);
@@ -103,7 +104,7 @@ function App() {
     const alreadyDone=data.events.filter(row=>row.date===value&&row.template==='yes'&&row.done==='yes');
     if(data.events.some(row=>row.date===value&&row.template==='yes'&&row.done!=='yes')&&!confirm('Replace the unfinished template blocks for this day? Your custom activities and completed blocks will stay.'))return;
     const replacement=schedule(value,name,(name===templates[1]||name===templates[2])&&workouts.length?workouts:undefined).filter(row=>!alreadyDone.some(done=>done.title===row.title));
-    setData(current=>({...current,events:[...current.events.filter(row=>row.date!==value||row.template!=='yes'||row.done==='yes'),...replacement]}));
+    setData(current=>({...current,settings:{...current.settings,['availability:'+value]:name},events:[...current.events.filter(row=>row.date!==value||row.template!=='yes'||row.done==='yes'),...replacement]}));
     setMessage(name+' applied.');
   }
   function editSettings() {
@@ -150,21 +151,20 @@ function App() {
   const dark=data.settings.theme!=='light';
   return <div className="app">
     <aside className="sidebar">
-      <button className="brand" onClick={()=>go('dashboard')}><span><Snowflake size={22}/></span><div>BreakOS<small>WINTER 2026–27</small></div></button>
+      <button className="brand" onClick={()=>go('day')}><span><Snowflake size={22}/></span><div>BreakOS<small>WINTER 2026–27</small></div></button>
       <div className="sidebar-label">WORKSPACE</div>
       <nav aria-label="Main navigation">{nav.map(({route:item,label,icon:Icon})=><button key={item} aria-current={route===item?'page':undefined} className={route===item?'current':''} onClick={()=>go(item)}><Icon size={18}/>{label}</button>)}</nav>
       <div className="sidebar-foot"><button className="settings-link" onClick={()=>setSettings(true)}><Settings2 size={18}/> Settings & data</button><div className="local"><i/> Local workspace</div></div>
     </aside>
-    <div className="shell"><header className="topbar"><div className="crumb"><active.icon size={17}/><span>{active.label}</span></div><div className="top-actions"><button className="icon mobile-settings" aria-label="Settings and data" onClick={()=>setSettings(true)}><Settings2 size={18}/></button><button className="icon theme" aria-label={dark?'Switch to light theme':'Switch to dark theme'} onClick={()=>setData(value=>({...value,settings:{...value.settings,theme:dark?'light':'dark'}}))}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button><button className="button quick" onClick={()=>edit('events',undefined,{date})}><Plus size={17}/> Quick add</button></div></header>
+    <div className="shell"><header className="topbar"><div className="crumb"><active.icon size={17}/><span>{active.label}</span></div><div className="top-actions"><button className="icon mobile-settings" aria-label="Settings and data" onClick={()=>setSettings(true)}><Settings2 size={18}/></button><button className="icon theme" aria-label={dark?'Switch to light theme':'Switch to dark theme'} onClick={()=>setData(value=>({...value,settings:{...value.settings,theme:dark?'light':'dark'}}))}>{dark?<Sun size={18}/>:<Moon size={18}/>}</button>{route!=='day'&&<button className="button quick" onClick={()=>edit('events',undefined,{date})}><Plus size={17}/> Quick add</button>}</div></header>
     <main>
       {saveError&&<p className="notice" role="alert">{saveError}</p>}
       {message&&<div className="notice" role="status">{message}<button className="icon" aria-label="Dismiss message" onClick={()=>setMessage('')}><X size={16}/></button></div>}
-      {route==='dashboard'&&<Dashboard {...planning}/>}
+      {route==='day'&&<DayPlan {...planning}/>}
       {route==='calendar'&&<Calendar {...planning}/>}
-      {route==='rl'&&<RL {...controls}/>}
+      {route==='rl'&&<RL {...controls} tab={rlTab} setTab={setRlTab}/>}
       {route==='internships'&&<Internships {...controls}/>}
       {route==='fitness'&&<Fitness {...controls} tab={fitnessTab} setTab={setFitnessTab} settings={editSettings} planningDate={date}/>}
-      {route==='analytics'&&<Analytics data={data}/>}
     </main></div>
     {editing&&<div className="overlay"><Editor edit={editing} close={()=>setEditing(undefined)}/></div>}
     {settings&&<div className="overlay"><dialog ref={settingsDialog} aria-modal="true" aria-label="Settings and data" className="dialog settings" onKeyDown={e=>{if(e.key==='Escape')setSettings(false);}}><header><h2>Settings & data</h2><button className="icon" aria-label="Close settings" onClick={()=>setSettings(false)}><X size={20}/></button></header><div className="settings-list">
