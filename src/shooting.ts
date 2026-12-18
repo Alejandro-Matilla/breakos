@@ -1,6 +1,6 @@
 import type {Row} from './data';
 
-export type ShootingSet = {makes:string;attempts:string};
+export type ShootingSet = {makes:string;attempts:string;zone?:string};
 export const emptySet: ShootingSet = {makes:'',attempts:''};
 
 export function shootingSets(row:Row):ShootingSet[] {
@@ -25,7 +25,7 @@ export function recordSets(row:Row,sets:ShootingSet[]):Row {
     }
     makes+=made;
     attempts+=taken;
-    return {makes:String(made),attempts:String(taken)};
+    return {makes:String(made),attempts:String(taken),zone:set.zone||undefined};
   });
   return {...row,makes:String(makes),attempts:String(attempts),shootingSets:JSON.stringify(saved)};
 }

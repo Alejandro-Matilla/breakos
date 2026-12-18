@@ -2,6 +2,7 @@ import {useState, type ReactNode} from 'react';
 import {ArrowUpRight, Search, CalendarClock} from 'lucide-react';
 import {dateKey, fmt, metrics, monday, number, pace, priorities, statuses, sum, type Data, type Row, type Table} from './data';
 import {Actions, Add, Chart, CheckButton, Empty, Panel, Progress} from './ui';
+import {ZoneStats,zoneName} from './court';
 import {shootingSets} from './shooting';
 import {type Controls, sortedEvents} from './planning';
 
@@ -69,7 +70,7 @@ export function Internships(props:Controls) {
 function ShootingHistory({row,add}:{row:Row;add:()=>void}) {
   const sets=shootingSets(row);
   return <div className="session-shooting">
-    {sets.length>0&&<details><summary>{sets.length} shooting {sets.length===1?'set':'sets'}</summary><ol>{sets.map((set,i)=><li key={i}>{set.makes}/{set.attempts} shots</li>)}</ol></details>}
+    {sets.length>0&&<details><summary>{sets.length} shooting {sets.length===1?'set':'sets'}</summary><ol>{sets.map((set,i)=><li key={i}>{zoneName(set.zone)} · {set.makes}/{set.attempts} shots</li>)}</ol></details>}
     <button type="button" className="button secondary small" onClick={add}>Add set</button>
   </div>;
 }
@@ -91,6 +92,7 @@ export function Fitness(props:Controls & {tab:string;setTab:(tab:string)=>void;a
     {tab==='basketball'&&<>
       <div className="chart-grid reminders"><Panel title="Weekly practice"><div className="daily-value">{weekly.basketball}<span> / {data.settings.basketball} sessions</span></div><Progress value={weekly.basketball/(number(data.settings.basketball)||1)*100} color="#f5a56d"/><p className="muted">{sum(data.basketball,'makes')} makes across {sum(data.basketball,'attempts')} recorded attempts</p></Panel><Chart title="Shooting percentage" points={byDate(data.basketball.filter(r=>number(r.attempts)>0),shot)} unit="%" color="#f5a56d" line/></div>
       <Ledger title="Basketball history" table="basketball" rows={descending(data.basketball)} describe={row=>({title:row.title,detail:details(fmt(row.date),row.duration+' min',number(row.attempts)>0&&row.makes+'/'+row.attempts+' shots · '+shot(row)+'%'),notes:row.notes,extra:<ShootingHistory row={row} add={()=>addShootingSet(row)}/>})} controls={props} add="Log session" empty="Log your first basketball session to start tracking practice."/>
+      <div className="spaced"><Panel title="Shooting by zone"><ZoneStats sessions={data.basketball}/></Panel></div>
     </>}
     {tab==='strength'&&<>
       <div className="chart-grid reminders"><Panel title="Weekly strength"><div className="daily-value">{weekly.strength}<span> / {data.settings.strength} sessions</span></div><Progress value={weekly.strength/(number(data.settings.strength)||1)*100} color="#f28cb4"/><p className="muted">Exercises on the same day with the same session name count as one workout.</p></Panel><Ledger title="Routines" table="routines" rows={data.routines} describe={row=>({title:row.title,extra:<div className="exercise-list">{row.exercises?.split('\n').map((title,i)=>title.trim()&&<button className="text-button" key={i} onClick={()=>edit('strength',undefined,{title,session:row.title,date:planningDate})}>{title} +</button>)}</div>})} controls={props} add="Add routine" empty="Add a routine and list its exercises." /></div>

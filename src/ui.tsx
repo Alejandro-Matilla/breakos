@@ -1,7 +1,8 @@
-import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {X, Plus, Pencil, Trash2, Check} from 'lucide-react';
 import {categories, type Category, type Row} from './data';
 
+import {ShotCourt,zoneName} from './court';
 import {emptySet, recordSets, shootingSets} from './shooting';
 
 export const accent = (color:string) => ({'--accent':color} as CSSProperties);
@@ -29,27 +30,29 @@ export function Tag({category}:{category:string}) {
 }
 
 export type Field = {key:string,label:string,type?:string,required?:boolean,options?:string[]|[string,string][],min?:number,step?:string};
-export type Edit = {title:string,row:Row,fields:Field[],shooting?:boolean,save:(row:Row)=>void};
+export type Edit = {title:string,row:Row,fields:Field[],shooting?:boolean,shotZone?:boolean,save:(row:Row)=>void};
 export function Editor({edit,close}:{edit:Edit,close:()=>void}) {
   const [row,setRow]=useState(edit.row);
   const [error,setError]=useState('');
+  const courtGroup=useId();
   const [sets,setSets]=useState(()=>edit.shooting?shootingSets(edit.row):[]);
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{dialog.current?.showModal();},[]);
   return <dialog ref={dialog} aria-modal="true" aria-labelledby="editor-title" className="dialog" onKeyDown={event=>{if(event.key==='Escape') close();}}>
-    <form onSubmit={event=>{event.preventDefault();try{edit.save(edit.shooting?recordSets(row,sets):row);close();}catch(error){setError((error as Error).message);}}}>
+    <form onSubmit={event=>{event.preventDefault();try{if(edit.shotZone&&!row.zone)throw Error('Tap the court to select a shooting zone.');edit.save(edit.shooting?recordSets(row,sets):row);close();}catch(error){setError((error as Error).message);}}}>
       <header><h2 id="editor-title">{edit.title}</h2><button type="button" className="icon" aria-label="Close editor" onClick={close}><X size={20}/></button></header>
+      {edit.shotZone&&<div className="shot-picker"><ShotCourt selected={row.zone} onSelect={zone=>setRow({...row,zone})}/><p className="zone-detail" aria-live="polite">{row.zone?zoneName(row.zone):'Tap where you shot from.'}</p></div>}
       <div className="form-grid">{edit.fields.map(({key,label,type,required,options,min,step})=>{
         const props={'aria-label':label,value:row[key] || '',required,onChange:(e:React.ChangeEvent<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>)=>setRow({...row,[key]:e.target.value})};
-        return <label key={key} className={type==='textarea'?'wide':''}>{label}{options ? <select {...props}>{!required && <option value="">None</option>}{options.map(option=>{const [value,text]=typeof option==='string'?[option,option]:option;return <option value={value} key={value}>{text}</option>;})}</select> : type==='textarea' ? <textarea {...props} rows={3}/> : <input {...props} type={type||'text'} inputMode={type==='number'&&step==='1'?'numeric':undefined} min={min} step={step} autoFocus={key===edit.fields[0].key}/>}</label>;
+        return <label key={key} className={type==='textarea'?'wide':''}>{label}{options ? <select {...props}>{!required && <option value="">None</option>}{options.map(option=>{const [value,text]=typeof option==='string'?[option,option]:option;return <option value={value} key={value}>{text}</option>;})}</select> : type==='textarea' ? <textarea {...props} rows={3}/> : <input {...props} type={type||'text'} inputMode={type==='number'&&step==='1'?'numeric':undefined} min={min} step={step} autoFocus={!edit.shotZone&&key===edit.fields[0].key}/>}</label>;
       })}</div>
       {edit.shooting&&<fieldset className="shooting-sets">
         <legend>Shooting sets</legend>
-        {sets.map((set,index)=><div className="shooting-set" key={index}>
+        {sets.map((set,index)=><div className="set-editor" key={index}><details name={courtGroup}><summary>{set.zone?zoneName(set.zone):'Choose zone for set '+(index+1)}</summary><ShotCourt selected={set.zone} onSelect={zone=>setSets(sets.map((item,i)=>i===index?{...item,zone}:item))}/></details><div className="shooting-set">
           <label>Made <input aria-label={'Set '+(index+1)+' shots made'} type="number" inputMode="numeric" min={0} step={1} value={set.makes} onChange={e=>setSets(sets.map((item,i)=>i===index?{...item,makes:e.target.value}:item))}/></label>
           <label>Attempted <input aria-label={'Set '+(index+1)+' shots attempted'} type="number" inputMode="numeric" min={1} step={1} value={set.attempts} onChange={e=>setSets(sets.map((item,i)=>i===index?{...item,attempts:e.target.value}:item))}/></label>
           <button type="button" className="icon danger" aria-label={'Remove set '+(index+1)} onClick={()=>setSets(sets.filter((_,i)=>i!==index))}><Trash2 size={16}/></button>
-        </div>)}
+        </div></div>)}
         <button type="button" className="button secondary" onClick={()=>setSets([...sets,emptySet])}><Plus size={16}/> Add set</button>
       </fieldset>}
       {error && <p role="alert" className="error">{error}</p>}

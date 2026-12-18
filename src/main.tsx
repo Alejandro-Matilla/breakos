@@ -100,8 +100,8 @@ function App() {
     }});
   }
   function addShootingSet(session:Row) {
-    setEditing({title:'Add shooting set',row:{},fields:shotFields,save:({makes,attempts})=>{
-      patch('basketball',recordSets(session,[...shootingSets(session),{makes,attempts}]));
+    setEditing({title:'Add shooting set',row:{},fields:shotFields,shotZone:true,save:({makes,attempts,zone})=>{
+      patch('basketball',recordSets(session,[...shootingSets(session),{makes,attempts,zone}]));
     }});
   }
   function apply(value:string,name:string) {
